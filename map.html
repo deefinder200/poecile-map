@@ -16,6 +16,12 @@
   <link rel="stylesheet" href="https://js.arcgis.com/4.34/dijit/themes/claro/claro.css">
   <link rel="stylesheet" href="./main.css" />
   <style>
+    #controls { position: absolute; top: 10px; left: 10px; z-index: 1; box-sizing: border-box; width: 290px; padding: 12px; background: #fff; border-radius: 5px; box-shadow: 0 0 5px rgba(0, 0, 0, 0.3); font: 14px/1.4 sans-serif; }
+    #controls .row { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 8px; }
+    #controls .row:last-child { margin-bottom: 0; }
+    #controls input[type="text"] { flex: 1; min-width: 0; padding: 6px; }
+    #controls button { padding: 6px 11px; }
+    #cursorCoordinates { top: auto; right: auto; bottom: 30px; left: 58px; width: 142px; font-size: 12px; }
     #instructions { position: absolute; top: 120px; right: 0; z-index: 1; font: 14px/1.4 sans-serif; }
     #instructions summary { padding: 12px 6px; background: #fff; border-radius: 5px 0 0 5px; box-shadow: 0 0 5px rgba(0, 0, 0, 0.3); cursor: pointer; list-style: none; writing-mode: vertical-rl; }
     #instructions summary::-webkit-details-marker { display: none; }
@@ -31,39 +37,35 @@
 
   <input type="text" id="cursorCoordinates" />
 
-  <div id="viewerIdContainer">
-    <input type="text" id="viewerId" placeholder="iNaturalist Username" />
-    <button id="viewerIdSubmit" type="button">Load</button>
-  </div>
-
-  <div id="specificObservationUrlContainer">
-    <input type="text" id="specificObservationUrl" placeholder="Specific Observation to Add" />
-    <button id="specificObservationUrlSubmit" type="button">Add</button>
-  </div>
-
-  <div id="leftside">
-    <button
-      class="action-button esri-icon-measure-line"
-      id="distanceButton"
-      type="button"
-      title="Measure distance between two or more points">Measure</button>
-
-    <br><br>
-
-    <button
-      class="action-button"
-      id="clearButton"
-      type="button"
-      title="Clear Observations on Map">Clear Map</button>
+  <div id="controls">
+    <div class="row">
+      <input type="text" id="viewerId" placeholder="iNaturalist Username" />
+      <button id="viewerIdSubmit" type="button">Load</button>
+    </div>
+    <div class="row">
+      <input type="text" id="specificObservationUrl" placeholder="Paste an observation link" />
+      <button id="specificObservationUrlSubmit" type="button">Add</button>
+    </div>
+    <div class="row">
+      <label><input type="checkbox" id="nearContactZone" /> Only near the Chickadee Contact Zone</label>
+    </div>
+    <div class="row">
+      <span id="observationCount"></span>
+      <button id="loadMoreButton" type="button">Load 30 more</button>
+    </div>
+    <div class="row">
+      <button id="distanceButton" type="button" title="Measure distance between two or more points">Measure</button>
+      <button id="clearButton" type="button" title="Clear Observations on Map">Clear map</button>
+    </div>
   </div>
 
   <details id="instructions">
     <summary>Instructions</summary>
     <div>
-      <p>The map shows the 30 newest North American chickadee observations that need an ID on iNaturalist.</p>
+      <p>The map shows the 30 newest North American chickadee observations that need an ID on iNaturalist. Check "Only near the contact zone" to narrow it down.</p>
       <ul>
         <li><strong>See a bird:</strong> Click a dot for photos, sounds, and links to view it on iNaturalist or hide it.</li>
-        <li><strong>Skip ones you've reviewed:</strong> Enter your iNaturalist username, click Load, then refresh the page.</li>
+        <li><strong>Skip ones you've reviewed:</strong> Enter your iNaturalist username and click Load.</li>
         <li><strong>Add an observation:</strong> Paste its iNaturalist link or ID and click Add.</li>
         <li><strong>Measure:</strong> Click Measure, click points on the map, and double-click to finish.</li>
       </ul>
@@ -72,7 +74,8 @@
         <li><code>observationid=344329184,344447956</code><br>Add specific observations</li>
         <li><code>viewerid=username</code><br>Show observations this user has to review</li>
         <li><code>loadcurrent=false</code><br>Don't load observations that need ID (ignored if a username is set)</li>
-        <li><code>loadchickadeecontactzone=false</code><br>Hide the contact zone</li>
+        <li><code>nearcontactzone=true</code><br>Only load observations near the Chickadee Contact Zone</li>
+        <li><code>loadchickadeecontactzone=false</code><br>Hide the Chickadee Contact Zone</li>
       </ul>
       <p>Example: <code>map.html#loadcurrent=false&amp;observationid=344329184</code></p>
     </div>
@@ -87,6 +90,10 @@
     const observationsLayerId = "observations"; // Layer for Observations
 
     var viewerId = "";
+    var lastObservationId = null; // Oldest observation loaded so far, "Load 30 more" continues from here
+    var numObservationsLoaded = 0;
+    var numObservationsTotal = 0;
+    var numObservationsRequests = 0; // Used to ignore results that a newer request replaced
 
     const contactZonePolygonVertices = [
         [-98.1958,37.26531], // Left Low Edge
@@ -160,6 +167,7 @@
 
     const loadContactZoneLocationHashKey = "loadchickadeecontactzone";
     const loadCurrentObservationsLocationHashKey = "loadcurrent";
+    const nearContactZoneLocationHashKey = "nearcontactzone";
     const observationIdLocationHashKey = "observationid";
     const viewerIdLocationHashKey = "viewerid";
 
@@ -320,10 +328,11 @@
      *
      * @param observationId           Observation Id
      * @param removePreviousGraphics  Remove previous graphics from map
+     * @param zoomTo                  Zoom to the observation once it is added
      *
      * @return null
      */
-    async function addObservationToMap(observationId, removePreviousGraphics) {
+    async function addObservationToMap(observationId, removePreviousGraphics, zoomTo) {
       var layer = viewElement.map.findLayerById(observationsLayerId);
       if (removePreviousGraphics && layer) {
         viewElement.map.remove(layer);
@@ -350,6 +359,7 @@
       // Set a specific color for manually added observations
       let color_array = [255, 123, 155, 0.8];
       let pointGraphic = getGraphicForMapFromObservation(result, color_array);
+      pointGraphic.attributes = { manuallyAdded: true };
 
       // Add the graphics to the map's graphics layer.
       layer = viewElement.map.findLayerById(observationsLayerId);
@@ -362,25 +372,63 @@
       }
 
       layer.addMany([pointGraphic]);
+
+      if (zoomTo) {
+        viewElement.view.goTo({ target: pointGraphic, scale: 500000 });
+      }
     }
 
     /**
-     * Add observations to map
+     * Add the next 30 observations to map
      *
-     * @param removePreviousGraphics  Remove previous graphics from map
+     * @param removePreviousGraphics  Start over from the newest observation (keeps manually added ones)
      *
-     * @return null
+     * @return boolean    False if the username does not exist
      */
     async function addObservationsToMap(removePreviousGraphics) {
-      let layer = viewElement.map.findLayerById(observationsLayerId);
-      if (removePreviousGraphics && layer) {
-        viewElement.map.remove(layer);
+      let requestNumber = ++numObservationsRequests;
+
+      // iNaturalist only hides reviewed observations when given the numeric id for the user
+      let viewerNumericId = "";
+      if (viewerId != "") {
+        let userResponse = await fetch(inaturalistApiUrl + "users/" + encodeURIComponent(viewerId));
+        if (!userResponse.ok) {
+          alert("User does not exist");
+          return false;
+        }
+        viewerNumericId = (await userResponse.json()).results[0].id;
       }
 
-      // Loads last 30 observations to ID for viewerId
+      let layer = viewElement.map.findLayerById(observationsLayerId);
+      if (!layer) {
+        layer = new GraphicsLayer({
+          id: observationsLayerId
+        });
+        viewElement.map.add(layer);
+      }
+
+      if (removePreviousGraphics) {
+        layer.removeMany(layer.graphics.filter((graphic) => !graphic.getAttribute("manuallyAdded")));
+        lastObservationId = null;
+        numObservationsLoaded = 0;
+      }
+
+      // Loads next 30 observations to ID for viewerId
       // place_id=97394 is North America
       // taxon_id=144351 is Poecile
-      let response = await fetch(inaturalistApiUrl + "observations?viewer_id=" + viewerId + "&locale=en&ttl=-1&reviewed=false&quality_grade=needs_id&page=1&per_page=30&order_by=id&order=desc&spam=false&place_id=97394&taxon_id=144351", {
+      let url = inaturalistApiUrl + "observations?viewer_id=" + viewerNumericId + "&locale=en&ttl=-1&reviewed=false&quality_grade=needs_id&page=1&per_page=30&order_by=id&order=desc&spam=false&place_id=97394&taxon_id=144351";
+
+      // Box around the contact zone with about 1 degree to spare
+      if (document.getElementById("nearContactZone").checked) {
+        url += "&swlng=-99.2&swlat=34.4&nelng=-73.2&nelat=42.3";
+      }
+
+      if (lastObservationId) {
+        url += "&id_below=" + lastObservationId;
+      }
+
+      document.getElementById("observationCount").textContent = "Loading...";
+      let response = await fetch(url, {
         method: "GET"
       });
 
@@ -394,6 +442,10 @@
       var last_point = [];
 
       let json = await response.json();
+      if (requestNumber != numObservationsRequests) {
+        return true;
+      }
+
       for (let result of json.results) {
         let geojson = result.geojson;
         let coordinates = geojson.coordinates;
@@ -426,12 +478,22 @@
         graphics.push(pointGraphic);
       }
 
-      // Add the graphics to the map's graphics layer.
-      const graphicsLayer = new GraphicsLayer({
-        id: observationsLayerId
-      });
-      graphicsLayer.addMany(graphics);
-      viewElement.map.add(graphicsLayer);
+      layer.addMany(graphics);
+
+      // Results are only what is left to load, so the first load has the full total
+      if (!lastObservationId) {
+        numObservationsTotal = json.total_results;
+      }
+      numObservationsLoaded += json.results.length;
+      document.getElementById("observationCount").textContent = "Loaded " + numObservationsLoaded.toLocaleString() + " of " + numObservationsTotal.toLocaleString();
+
+      // Only move the map when starting over and there is something to show
+      if (json.results.length > 0) {
+        lastObservationId = json.results[json.results.length - 1].id;
+      }
+      if (!removePreviousGraphics || json.results.length == 0) {
+        return true;
+      }
 
       // Get the extent of the GPS points
       const extent = {
@@ -444,6 +506,7 @@
 
       // Zoom to the extent of the GPS points
       viewElement.extent = extent;
+      return true;
     }
 
     /**
@@ -902,6 +965,10 @@
           viewElement.map.remove(layer);
         }
 
+        viewerId = "";
+        lastObservationId = null;
+        numObservationsLoaded = 0;
+        document.getElementById("observationCount").textContent = "";
         document.getElementById("viewerId").value = "";
         document.getElementById("specificObservationUrl").value = "";
 
@@ -917,31 +984,42 @@
 
     // Find iNaturalist user on submit
     document.getElementById("viewerIdSubmit").addEventListener("click", async (event) => {
-      let viewerIdValue = document.getElementById("viewerId").value;
-      let response = await fetch(inaturalistApiUrl + "users/" + viewerIdValue, {
-        method: "GET"
-      });
+      let viewerIdValue = document.getElementById("viewerId").value.trim();
+      let previousViewerId = viewerId;
+      viewerId = viewerIdValue;
 
-      if (!response.ok) {
-        alert("User does not exist");
+      if (!await addObservationsToMap(true)) {
+        viewerId = previousViewerId;
         return;
       }
-
-      addObservationsToMap(true);
 
       // Add viewerId to location.hash
       setCookie(viewerIdCookieName, viewerIdValue, 365);
       updateLocationHash(viewerIdLocationHashKey, viewerIdValue);
     });
 
+    // Start over when switching between the contact zone and all of North America
+    document.getElementById("nearContactZone").addEventListener("change", function () {
+      addObservationsToMap(true);
+      updateLocationHash(nearContactZoneLocationHashKey, this.checked);
+    });
+
+    // Load the next 30 observations
+    document.getElementById("loadMoreButton").addEventListener("click", () => addObservationsToMap(false));
+
     // Locate an observation on submit
      document.getElementById("specificObservationUrlSubmit").addEventListener("click", async (event) => {
-      let observationIdValue = document.getElementById("specificObservationUrl").value;
+      let observationIdValue = document.getElementById("specificObservationUrl").value.trim();
 
-      let observationIdValuePieces = observationIdValue.split("/");
-      let observationId = observationIdValuePieces.length > 0 ? observationIdValuePieces[observationIdValuePieces.length - 1] : observationIdValuePieces;
+      // Accepts an ID or a link, including links with extras after the ID like "/" or "?"
+      let observationIdMatch = observationIdValue.match(/^(?:.*\/observations\/)?(\d+)(?:[\/?#].*)?$/);
+      if (!observationIdMatch) {
+        alert("Please enter an observation link or ID");
+        return;
+      }
+      let observationId = observationIdMatch[1];
 
-      addObservationToMap(observationId);
+      addObservationToMap(observationId, false, true);
 
       // Add observationId to location.hash
       let currentHash = parseHash();
@@ -964,6 +1042,8 @@
       viewerId = viewerIdValue;
       document.getElementById("viewerId").value = viewerIdValue;
     }
+
+    document.getElementById("nearContactZone").checked = currentHash[nearContactZoneLocationHashKey] == "true";
 
     var loadContactZones = currentHash[loadContactZoneLocationHashKey] ? currentHash[loadContactZoneLocationHashKey] == "true" : true;
     if (loadContactZones) {
