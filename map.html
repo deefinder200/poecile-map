@@ -541,12 +541,25 @@
         }
       }
 
+      // Photo URLs default to tiny squares, so ask for the medium size instead
+      let photos = (observation.photos || []).map((photo) =>
+        `<p><img src="${photo.url.replace("/square.", "/medium.")}" alt="Observation photo" style="max-width: 100%;"><br>${photo.attribution}</p>`
+      ).join("");
+
+      // ArcGIS strips "src" from <audio>, so it has to go on a nested <source>
+      let sounds = (observation.sounds || []).filter((sound) => sound.file_url).map((sound) =>
+        `<p><audio controls preload="none"><source src="${sound.file_url}"></audio><br>${sound.attribution}</p>`
+      ).join("");
+
       let [pointGraphic, point, markerSymbol] = getPointForMap(latitude, longitude, color_array);
       pointGraphic.popupTemplate = {
         title: species_guess,
         content: () => {
           return `
             <div class="custom-popup">
+              ${photos}
+              ${sounds}
+              <p>Observed ${observation.observed_on || "(no date)"} by ${observation.user.login}</p>
               <a href="${observation_url}">View on iNaturalist</a>
             </div>
           `;
@@ -811,6 +824,12 @@
     // Wait for the component to be ready before adding graphics.
     const viewElement = document.querySelector("arcgis-map");
     await viewElement.viewOnReady();
+
+    // Hide the popup's Dock, Collapse, and Zoom To buttons
+    viewElement.view.popup = {
+      dockOptions: { buttonEnabled: false },
+      visibleElements: { actionBar: false, collapseButton: false }
+    };
 
     // To add the DistanceMeasurement2D widget to the map
     let distanceMeasurement2D = new DistanceMeasurement2D({
