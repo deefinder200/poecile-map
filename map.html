@@ -23,17 +23,19 @@
     .panel i { width: 10px; height: 10px; margin-right: 8px; }
     #map .leaflet-bottom.leaflet-left { bottom: 14px; }
     .active { background: #00c13a; color: #fff; }
-    #controls { position: absolute; top: 10px; left: 10px; z-index: 1; box-sizing: border-box; width: 290px; padding: 12px; background: #fff; border-radius: 5px; box-shadow: 0 0 5px rgba(0, 0, 0, 0.3); font: 14px/1.4 sans-serif; }
+    .tab { position: absolute; right: 0; z-index: 1; font: 14px/1.4 sans-serif; }
+    .tab summary { padding: 12px 6px; background: #fff; border-radius: 5px 0 0 5px; box-shadow: 0 0 5px rgba(0, 0, 0, 0.3); cursor: pointer; list-style: none; writing-mode: vertical-rl; }
+    .tab summary::-webkit-details-marker { display: none; }
+    #controlsTab { top: 66px; }
+    #controls { position: absolute; top: 0; right: 100%; box-sizing: border-box; width: min(290px, 100vw - 40px); padding: 12px; background: #fff; box-shadow: 0 0 5px rgba(0, 0, 0, 0.3); }
     #controls .row { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 8px; }
     #controls .row:last-child { margin-bottom: 0; }
     #controls input[type="text"] { flex: 1; min-width: 0; padding: 6px; }
     #controls button { padding: 6px 11px; }
     #controls [hidden] { display: none; }
     #cursorCoordinates { position: absolute; bottom: 26px; left: 54px; z-index: 1; width: 142px; font-size: 12px; }
-    #instructions { position: absolute; top: 120px; right: 0; z-index: 1; font: 14px/1.4 sans-serif; }
-    #instructions summary { padding: 12px 6px; background: #fff; border-radius: 5px 0 0 5px; box-shadow: 0 0 5px rgba(0, 0, 0, 0.3); cursor: pointer; list-style: none; writing-mode: vertical-rl; }
-    #instructions summary::-webkit-details-marker { display: none; }
-    #instructions div { position: absolute; top: 0; right: 100%; box-sizing: border-box; width: min(330px, 80vw); max-height: calc(100vh - 140px); overflow-y: auto; padding: 0 14px; background: #fff; box-shadow: 0 0 5px rgba(0, 0, 0, 0.3); }
+    #instructions { top: 150px; }
+    #instructions div { position: absolute; top: 0; right: 100%; box-sizing: border-box; width: min(330px, 80vw); max-height: calc(100vh - 170px); overflow-y: auto; padding: 0 14px; background: #fff; box-shadow: 0 0 5px rgba(0, 0, 0, 0.3); }
     #instructions ul { padding-left: 18px; }
     #instructions code { background: #eee; overflow-wrap: anywhere; }
 
@@ -52,38 +54,41 @@
 
   <input type="text" id="cursorCoordinates" />
 
-  <div id="controls">
-    <div class="row">
-      <input type="text" id="viewerId" placeholder="iNaturalist Username" />
-      <button id="viewerIdSubmit" type="button">Load</button>
+  <details id="controlsTab" class="tab" name="tab">
+    <summary>Controls</summary>
+    <div id="controls">
+      <div class="row">
+        <input type="text" id="viewerId" placeholder="iNaturalist Username" />
+        <button id="viewerIdSubmit" type="button">Load</button>
+      </div>
+      <div class="row">
+        <input type="text" id="specificObservationUrl" placeholder="Paste an observation link" />
+        <button id="specificObservationUrlSubmit" type="button">Add</button>
+      </div>
+      <div class="row">
+        <label><input type="checkbox" id="nearContactZone" /> Only near the Chickadee Contact Zone</label>
+      </div>
+      <div class="row">
+        <span id="observationCount"></span>
+        <button id="loadMoreButton" type="button">Load 30 more</button>
+      </div>
+      <div class="row" id="measureResult" hidden></div>
+      <div class="row">
+        <button id="distanceButton" type="button" title="Measure distance between two or more points">Measure</button>
+        <button id="clearButton" type="button" title="Clear Observations on Map">Clear map</button>
+      </div>
     </div>
-    <div class="row">
-      <input type="text" id="specificObservationUrl" placeholder="Paste an observation link" />
-      <button id="specificObservationUrlSubmit" type="button">Add</button>
-    </div>
-    <div class="row">
-      <label><input type="checkbox" id="nearContactZone" /> Only near the Chickadee Contact Zone</label>
-    </div>
-    <div class="row">
-      <span id="observationCount"></span>
-      <button id="loadMoreButton" type="button">Load 30 more</button>
-    </div>
-    <div class="row" id="measureResult" hidden></div>
-    <div class="row">
-      <button id="distanceButton" type="button" title="Measure distance between two or more points">Measure</button>
-      <button id="clearButton" type="button" title="Clear Observations on Map">Clear map</button>
-    </div>
-  </div>
+  </details>
 
-  <details id="instructions">
+  <details id="instructions" class="tab" name="tab">
     <summary>Instructions</summary>
     <div>
-      <p>The map shows the 30 newest North American chickadee observations that need an ID on iNaturalist. Check "Only near the Chickadee Contact Zone" to narrow it down.</p>
+      <p>The map shows the 30 newest North American chickadee observations that need an ID on iNaturalist. Open the Controls tab to load more, or check "Only near the Chickadee Contact Zone" there to narrow it down.</p>
       <ul>
         <li><strong>See a bird:</strong> Click a dot for photos, sounds, and links to view it on iNaturalist or hide it.</li>
-        <li><strong>Skip ones you've reviewed:</strong> Enter your iNaturalist username and click Load.</li>
-        <li><strong>Add an observation:</strong> Paste its iNaturalist link or ID and click Add.</li>
-        <li><strong>Measure:</strong> Click Measure, click points on the map, and double-click to finish.</li>
+        <li><strong>Skip ones you've reviewed:</strong> In Controls, enter your iNaturalist username and click Load.</li>
+        <li><strong>Add an observation:</strong> In Controls, paste its iNaturalist link or ID and click Add.</li>
+        <li><strong>Measure:</strong> In Controls, click Measure, click points on the map, and double-click to finish.</li>
         <li><strong>Switch imagery:</strong> Use the layers button in the top right corner.</li>
       </ul>
       <p><strong>URL options</strong><br>Add these to the end of the page's address, then refresh. Start with <code>#</code> and join several with <code>&amp;</code>.</p>
@@ -94,7 +99,7 @@
         <li><code>nearcontactzone=true</code><br>Only load observations near the Chickadee Contact Zone</li>
         <li><code>loadchickadeecontactzone=false</code><br>Hide the Chickadee Contact Zone</li>
       </ul>
-      <p>Example: <code>#loadcurrent=false&amp;observationid=344329184</code></p>
+      <p>Example: <code>map.html#loadcurrent=false&amp;observationid=344329184</code></p>
     </div>
   </details>
 
@@ -672,16 +677,20 @@
         content.querySelector("h3").after(pager);
       }
 
-      // Keep popups clear of the controls, which are on the left on computers and on top on phones
-      let isPhone = window.innerWidth < 700;
+      // Keep popups clear of an open tab, or close the tab on phones since there isn't room for both
+      let openTab = document.querySelector(".tab[open]");
+      if (openTab && window.innerWidth < 700) {
+        openTab.open = false;
+        openTab = null;
+      }
       let width = Math.min(300, window.innerWidth - 100);
       let popup = L.popup({
         minWidth: width,
         maxWidth: width,
         maxHeight: 320,
         offset: [0, -2],
-        autoPanPaddingTopLeft: isPhone ? [10, 225] : [310, 10],
-        autoPanPaddingBottomRight: [40, 10]
+        autoPanPaddingTopLeft: [10, 66],
+        autoPanPaddingBottomRight: [openTab ? openTab.lastElementChild.offsetWidth + 40 : 40, 10]
       }).setLatLng(markers[index].getLatLng()).setContent(content).openOn(map);
 
       // Photos change the height of the popup once they load
