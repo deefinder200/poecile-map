@@ -552,18 +552,33 @@
       ).join("");
 
       let [pointGraphic, point, markerSymbol] = getPointForMap(latitude, longitude, color_array);
+
+      // ArcGIS strips click handlers from HTML strings, so this link is built as an element
+      let hideLink = document.createElement("a");
+      hideLink.href = "#";
+      hideLink.textContent = "Hide Observation";
+      hideLink.addEventListener("click", (event) => {
+        event.preventDefault(); // Keeps the location.hash as is
+        viewElement.view.closePopup();
+        pointGraphic.layer.remove(pointGraphic);
+      });
+
       pointGraphic.popupTemplate = {
         title: species_guess,
-        content: () => {
-          return `
+        content: [
+          {
+            type: "text",
+            text: `
             <div class="custom-popup">
               ${photos}
               ${sounds}
               <p>Observed ${observation.observed_on || "(no date)"} by ${observation.user.login}</p>
               <a href="${observation_url}">View on iNaturalist</a>
             </div>
-          `;
-        },
+          `
+          },
+          { type: "custom", creator: () => hideLink }
+        ],
       };
 
       return pointGraphic;
